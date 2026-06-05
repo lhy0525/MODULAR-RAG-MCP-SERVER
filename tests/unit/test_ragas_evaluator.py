@@ -216,6 +216,47 @@ class TestRagasEvaluatorEvaluate:
 
         assert "faithfulness" in result
 
+    def test_build_wrappers_supports_zhipu(self) -> None:
+        from src.observability.evaluation.ragas_evaluator import RagasEvaluator
+
+        settings = MagicMock()
+        settings.llm.provider = "zhipu"
+        settings.llm.api_key = "test-key"
+        settings.llm.base_url = None
+        settings.llm.model = "glm-4"
+        settings.llm.azure_endpoint = None
+
+        settings.embedding.provider = "zhipu"
+        settings.embedding.api_key = "test-key"
+        settings.embedding.base_url = None
+        settings.embedding.model = "embedding-3"
+        settings.embedding.azure_endpoint = None
+
+        evaluator = RagasEvaluator(settings=settings, metrics=["faithfulness"])
+
+        fake_llm = object()
+        fake_embeddings = object()
+
+        with patch("openai.AsyncOpenAI") as mock_async_openai, patch(
+            "ragas.llms.llm_factory",
+            return_value=fake_llm,
+        ) as mock_llm_factory, patch(
+            "ragas.embeddings.OpenAIEmbeddings",
+            return_value=fake_embeddings,
+        ) as mock_openai_embeddings:
+            mock_async_openai.return_value = object()
+
+            llm, embeddings = evaluator._build_wrappers()
+
+        assert llm is fake_llm
+        assert embeddings is fake_embeddings
+        mock_async_openai.assert_any_call(
+            api_key="test-key",
+            base_url="https://open.bigmodel.cn/api/paas/v4",
+        )
+        mock_llm_factory.assert_called_once()
+        mock_openai_embeddings.assert_called_once()
+
 
 class TestRagasEvaluatorFactory:
     """Tests for factory integration."""

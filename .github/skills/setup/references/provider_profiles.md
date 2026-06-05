@@ -88,6 +88,28 @@ embedding:
 > These providers use OpenAI-compatible APIs. When selected, the setup skill
 > auto-scaffolds the provider code by subclassing `OpenAILLM` / `OpenAIEmbedding`.
 
+### Zhipu AI (BigModel)
+```yaml
+llm:
+  provider: "zhipu"
+  model: "glm-4.5-air"       # or glm-4-flash, glm-4, glm-4-plus
+  api_key: "<ZHIPU_API_KEY>"
+  base_url: "https://open.bigmodel.cn/api/paas/v4"
+  temperature: 0.0
+  max_tokens: 4096
+```
+Embedding:
+```yaml
+embedding:
+  provider: "zhipu"
+  model: "embedding-3"
+  dimensions: 1024
+  api_key: "<ZHIPU_API_KEY>"
+  base_url: "https://open.bigmodel.cn/api/paas/v4"
+```
+Vision model: `glm-4v-plus` / `glm-4v`
+SDK: `pip install openai` (uses OpenAI-compatible protocol)
+
 ### Qwen (Alibaba Cloud DashScope)
 ```yaml
 llm:

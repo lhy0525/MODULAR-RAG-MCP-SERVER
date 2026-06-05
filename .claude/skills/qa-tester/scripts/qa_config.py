@@ -26,7 +26,7 @@ except ImportError:
     print("ERROR: PyYAML is required. Install with: pip install pyyaml")
     sys.exit(2)
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+REPO_ROOT = Path(__file__).resolve().parents[4]
 SETTINGS_FILE = REPO_ROOT / "config" / "settings.yaml"
 SETTINGS_BACKUP = REPO_ROOT / "config" / "settings.yaml.bak"
 CREDENTIALS_FILE = REPO_ROOT / "config" / "test_credentials.yaml"

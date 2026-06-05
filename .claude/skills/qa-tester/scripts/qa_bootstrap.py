@@ -2,7 +2,7 @@
 """QA Bootstrap — Set up / tear down system states for QA testing.
 
 Usage:
-    python .claude/skills/qa-tester/scripts/qa_bootstrap.py [command]
+    python .github/skills/qa-tester/scripts/qa_bootstrap.py [command]
 
 Commands:
     baseline   Set up Baseline state (default collection + test_col + traces)
@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+REPO_ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO_ROOT))
 
 SCRIPTS_DIR = REPO_ROOT / "scripts"

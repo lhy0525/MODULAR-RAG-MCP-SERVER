@@ -572,13 +572,15 @@ def _render_chunk_list(chunks: List[Dict[str, Any]], prefix: str = "chunk") -> N
         if title:
             header += f" — {title}"
 
-        with st.expander(header, expanded=False):
+        with st.container(border=True):
+            st.markdown(header)
             cols = st.columns([2, 3])
             with cols[0]:
                 st.caption(f"Chunk ID: `{chunk_id}`")
             with cols[1]:
                 if source:
                     st.caption(f"Source: `{source}`")
+
             # Show chunk text (scrollable)
             if text:
                 st.text_area(

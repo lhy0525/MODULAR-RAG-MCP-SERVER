@@ -45,6 +45,7 @@ coverage.xml
 *.py,cover
 .hypothesis/
 .pytest_cache/
+.pytest-tmp/
 
 # Translations
 *.mo
@@ -52,6 +53,8 @@ coverage.xml
 
 # Environments
 .env
+.env.*
+!.env.example
 .venv
 env/
 venv/
@@ -59,10 +62,20 @@ ENV/
 env.bak/
 venv.bak/
 
-# QA Test credentials and config backups
+# Local configuration and credentials
+config/settings.yaml
+!config/settings.example.yaml
 config/test_credentials.yaml
+!config/test_credentials.yaml.example
 config/settings.yaml.qa_backup
 config/settings.yaml.bak
+*.local.yaml
+*.local.yml
+*.local.json
+
+# Agent-local settings
+.claude/settings.local.json
+.codex/settings.local.json
 
 # IDE
 .idea/
@@ -96,6 +109,12 @@ cache/
 logs/
 *.log
 traces.jsonl
+*.sqlite
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
+*.bak
 
 # Auto-coder skill cache
 .github/skills/auto-coder/.spec_hash

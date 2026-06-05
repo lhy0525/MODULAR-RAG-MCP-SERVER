@@ -27,6 +27,9 @@ CONTEXT_PRECISION = "context_precision"
 
 SUPPORTED_METRICS = {FAITHFULNESS, ANSWER_RELEVANCY, CONTEXT_PRECISION}
 
+OPENAI_COMPATIBLE_PROVIDERS = {"openai", "zhipu"}
+DEFAULT_ZHIPU_BASE_URL = "https://open.bigmodel.cn/api/paas/v4"
+
 
 def _import_ragas() -> None:
     """Validate that ragas is importable, raising a clear error if not."""
@@ -212,6 +215,7 @@ class RagasEvaluator(BaseEvaluator):
         llm_cfg = self.settings.llm
         provider = llm_cfg.provider.lower()
         llm_azure_endpoint = getattr(llm_cfg, "azure_endpoint", None)
+        llm_base_url = getattr(llm_cfg, "base_url", None)
 
         # Azure-compatible mode: if azure_endpoint is configured, use Azure
         # client even when provider is "openai" (matches project convention).
@@ -226,12 +230,15 @@ class RagasEvaluator(BaseEvaluator):
                 azure_endpoint=llm_azure_endpoint or llm_cfg.azure_endpoint,
                 api_version=getattr(llm_cfg, "api_version", None) or "2024-02-15-preview",
             )
-        elif provider == "openai":
-            llm_client = AsyncOpenAI(api_key=llm_cfg.api_key)
+        elif provider in OPENAI_COMPATIBLE_PROVIDERS:
+            resolved_base_url = llm_base_url or (
+                DEFAULT_ZHIPU_BASE_URL if provider == "zhipu" else None
+            )
+            llm_client = AsyncOpenAI(api_key=llm_cfg.api_key, base_url=resolved_base_url)
         else:
             raise ValueError(
                 f"Unsupported LLM provider for Ragas: '{provider}'. "
-                "Supported: azure, openai"
+                "Supported: azure, openai, zhipu"
             )
 
         llm = llm_factory(llm_cfg.model, client=llm_client, max_tokens=8192)
@@ -240,6 +247,7 @@ class RagasEvaluator(BaseEvaluator):
         emb_cfg = self.settings.embedding
         emb_provider = emb_cfg.provider.lower()
         emb_azure_endpoint = getattr(emb_cfg, "azure_endpoint", None)
+        emb_base_url = getattr(emb_cfg, "base_url", None)
 
         # Same Azure-compatible mode detection for embeddings
         use_azure_emb = (
@@ -253,12 +261,15 @@ class RagasEvaluator(BaseEvaluator):
                 azure_endpoint=emb_azure_endpoint or emb_cfg.azure_endpoint,
                 api_version=getattr(emb_cfg, "api_version", None) or "2024-02-15-preview",
             )
-        elif emb_provider == "openai":
-            emb_client = AsyncOpenAI(api_key=emb_cfg.api_key)
+        elif emb_provider in OPENAI_COMPATIBLE_PROVIDERS:
+            resolved_base_url = emb_base_url or (
+                DEFAULT_ZHIPU_BASE_URL if emb_provider == "zhipu" else None
+            )
+            emb_client = AsyncOpenAI(api_key=emb_cfg.api_key, base_url=resolved_base_url)
         else:
             raise ValueError(
                 f"Unsupported embedding provider for Ragas: '{emb_provider}'. "
-                "Supported: azure, openai"
+                "Supported: azure, openai, zhipu"
             )
 
         embeddings = OpenAIEmbeddings(model=emb_cfg.model, client=emb_client)

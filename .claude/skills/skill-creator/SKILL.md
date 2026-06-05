@@ -222,7 +222,7 @@ When creating a new skill from scratch, always run the `init_skill.py` script. T
 Usage:
 
 ```bash
-python .claude/skills/skill-creator/scripts/init_skill.py <skill-name> --path .claude/skills
+python .github/skills/skill-creator/scripts/init_skill.py <skill-name> --path .github/skills
 ```
 
 The script:

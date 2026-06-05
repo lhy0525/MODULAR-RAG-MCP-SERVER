@@ -1,4 +1,4 @@
-<!-- Dev specification skeleton for the project. Fill sections with details later. -->
+  <!-- Dev specification skeleton for the project. Fill sections with details later. -->
 # Developer Specification (DEV_SPEC)
 
 > 版本：0.1 — 文档结构草案

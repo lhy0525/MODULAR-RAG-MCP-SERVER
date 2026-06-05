@@ -14,6 +14,21 @@ import sys
 from pathlib import Path
 
 
+def _resolve_python_executable() -> str:
+    """Prefer the repo-local virtual environment when available."""
+    repo_root = Path(__file__).resolve().parent.parent
+    candidates = [
+        repo_root / ".venv" / "Scripts" / "python.exe",  # Windows
+        repo_root / ".venv" / "bin" / "python",  # POSIX
+    ]
+
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+
+    return sys.executable
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Start the Modular RAG Dashboard")
     parser.add_argument("--port", type=int, default=8501, help="Port to serve the dashboard on")
@@ -25,11 +40,15 @@ def main() -> None:
         print(f"Error: Dashboard app not found at {app_path}")
         sys.exit(1)
 
+    python_exe = _resolve_python_executable()
+
     cmd = [
-        sys.executable, "-m", "streamlit", "run",
+        python_exe, "-m", "streamlit", "run",
         str(app_path),
         "--server.port", str(args.port),
         "--server.address", args.host,
+        "--server.headless", "true",
+        "--browser.gatherUsageStats", "false",
     ]
     print(f"Starting Dashboard: {' '.join(cmd)}")
     subprocess.run(cmd)
