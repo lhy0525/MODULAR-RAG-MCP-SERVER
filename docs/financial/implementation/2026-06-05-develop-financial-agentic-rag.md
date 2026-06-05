@@ -1855,7 +1855,7 @@ Expected: output includes JSON-like SQL evidence content with one latest industr
 Run:
 
 ```powershell
-pytest tests/unit/test_agentic_types.py tests/unit/test_financial_planner.py tests/unit/test_schema_registry.py tests/unit/test_formula_registry.py tests/unit/test_entity_resolver.py tests/unit/test_sql_safety.py tests/unit/test_sql_executor.py tests/unit/test_text_to_sql_tool.py tests/unit/test_prospectus_txt_loader.py tests/unit/test_prospectus_evidence_tool.py tests/unit/test_financial_merger_verifier.py tests/unit/test_financial_orchestrator.py tests/unit/test_financial_eval_runner.py -v
+pytest tests/unit/test_agentic_types.py tests/unit/test_financial_planner.py tests/unit/test_schema_registry.py tests/unit/test_formula_registry.py tests/unit/test_entity_resolver.py tests/unit/test_sql_safety.py tests/unit/test_sql_executor.py tests/unit/test_text_to_sql_tool.py tests/unit/test_financial_sql_boundary_cases.py tests/unit/test_prospectus_txt_loader.py tests/unit/test_prospectus_evidence_tool.py tests/unit/test_financial_merger_verifier.py tests/unit/test_financial_orchestrator.py tests/unit/test_financial_eval_runner.py -v
 ```
 
 Expected: PASS.
