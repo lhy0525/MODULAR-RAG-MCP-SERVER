@@ -28,6 +28,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 # Set UTF-8 encoding for Windows console
 if sys.platform == "win32":
@@ -71,12 +72,25 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Skip retrieval (evaluate with mock chunks for testing).",
     )
+    parser.add_argument(
+        "--financial",
+        action="store_true",
+        help="Run the financial Agentic RAG boundary evaluation mode.",
+    )
+    parser.add_argument(
+        "--thresholds",
+        default=None,
+        help="Financial thresholds as a JSON object or path to a JSON file.",
+    )
     return parser.parse_args()
 
 
 def main() -> int:
     """Main entry point."""
     args = parse_args()
+
+    if args.financial:
+        return _run_financial_evaluation(args)
 
     try:
         from src.core.settings import load_settings
@@ -166,6 +180,149 @@ def main() -> int:
         _print_report(report)
 
     return 0
+
+
+def _run_financial_evaluation(args: argparse.Namespace) -> int:
+    try:
+        from src.observability.evaluation.financial_eval_runner import FinancialEvalRunner
+    except Exception as exc:
+        print(f"Financial evaluation dependencies are unavailable: {exc}", file=sys.stderr)
+        return 2
+
+    try:
+        test_set = args.test_set
+        if test_set == "tests/fixtures/golden_test_set.json":
+            test_set = "tests/fixtures/financial_boundary_eval_cases.json"
+        payload = _load_financial_test_set(test_set)
+        if isinstance(payload, list):
+            cases = payload
+            thresholds = {}
+        else:
+            cases = payload.get("cases", [])
+            thresholds = dict(payload.get("thresholds", {}))
+        thresholds.update(_load_thresholds(args.thresholds))
+    except Exception as exc:
+        print(f"Financial evaluation setup failed: {exc}", file=sys.stderr)
+        return 2
+
+    agent = _NoSearchFinancialAgent() if args.no_search else _build_financial_agent()
+    if agent is None:
+        print(
+            "Financial evaluation requires the local dataset for search mode; "
+            "rerun with --no-search for fixture smoke evaluation.",
+            file=sys.stderr,
+        )
+        return 2
+
+    result = FinancialEvalRunner(agent=agent, thresholds=thresholds).run(cases)
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        _print_financial_report(result)
+    return 0 if result.get("passed", False) else 1
+
+
+def _load_financial_test_set(path: str) -> dict[str, Any] | list[dict[str, Any]]:
+    test_set = Path(path)
+    if not test_set.is_absolute():
+        test_set = PROJECT_ROOT / test_set
+    return json.loads(test_set.read_text(encoding="utf-8"))
+
+
+def _load_thresholds(value: str | None) -> dict[str, float]:
+    if not value:
+        return {}
+    candidate = Path(value)
+    if candidate.exists():
+        payload = json.loads(candidate.read_text(encoding="utf-8"))
+    else:
+        payload = json.loads(value)
+    if not isinstance(payload, dict):
+        raise ValueError("--thresholds must be a JSON object or a file containing one")
+    return {str(key): float(metric_value) for key, metric_value in payload.items()}
+
+
+def _build_financial_agent():
+    try:
+        from src.agentic.planner import FinancialQuestionPlanner
+        from src.financial_dataset.paths import find_financial_dataset
+        from src.financial_sql.text_to_sql_tool import TextToSQLEvidenceTool
+    except Exception as exc:
+        print(f"Financial search dependencies are unavailable: {exc}", file=sys.stderr)
+        return None
+
+    dataset = find_financial_dataset(PROJECT_ROOT)
+    if not dataset.available:
+        return None
+
+    class SqlOnlyFinancialAgent:
+        def __init__(self) -> None:
+            self.planner = FinancialQuestionPlanner()
+            self.sql_tool = TextToSQLEvidenceTool(dataset.sqlite_db)
+
+        def answer(self, question: str) -> dict[str, Any]:
+            plan = self.planner.plan(question)
+            sources = []
+            if plan.route == "text_to_sql":
+                package = self.sql_tool.query(plan, question)
+                sources = [evidence.to_dict() for evidence in package.evidences]
+            status = "pass" if sources else "insufficient"
+            return {
+                "question_plan": plan.to_dict(),
+                "verification_report": {"status": status},
+                "answer": sources[0]["content"] if sources else "",
+                "sources": sources,
+                "trace": {"tool_sequence": ["plan", plan.route]},
+            }
+
+    return SqlOnlyFinancialAgent()
+
+
+class _NoSearchFinancialAgent:
+    def answer(self, question: str) -> dict[str, Any]:
+        route = "pdf_rag" if "prospectus" in question.lower() else "text_to_sql"
+        status = "partial" if route == "pdf_rag" else "pass"
+        source_type = "txt" if route == "pdf_rag" else "db"
+        evidence_type = "table" if route == "pdf_rag" else "sql_result"
+        metadata = (
+            {"raw_table_unavailable": True}
+            if route == "pdf_rag"
+            else {"sql_safety_passed": True, "sql_execution_success": True}
+        )
+        return {
+            "question_plan": {
+                "route": route,
+                "hybrid_mode": None,
+                "entities": {},
+                "formula": None,
+            },
+            "verification_report": {"status": status},
+            "answer": "financial fixture answer",
+            "sources": [
+                {
+                    "evidence_id": "fixture-1",
+                    "evidence_type": evidence_type,
+                    "source_type": source_type,
+                    "source": "fixture",
+                    "metadata": metadata,
+                }
+            ],
+            "trace": {"tool_sequence": ["plan", route]},
+        }
+
+
+def _print_financial_report(result: dict[str, Any]) -> None:
+    print("=" * 60)
+    print("  FINANCIAL EVALUATION REPORT")
+    print("=" * 60)
+    print(f"  Passed: {result.get('passed')}")
+    print(f"  Cases:  {result.get('count')}")
+    print(f"  Skips:  {len(result.get('skipped_cases', []))}")
+    for failure in result.get("failed_thresholds", []):
+        print(
+            "  Failed threshold: "
+            f"{failure['metric']}={failure['value']:.4f} < {failure['threshold']:.4f}"
+        )
 
 
 def _print_report(report) -> None:
