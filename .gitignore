@@ -46,6 +46,7 @@ coverage.xml
 .hypothesis/
 .pytest_cache/
 .pytest-tmp/
+.pytest-tmp*/
 
 # Translations
 *.mo
@@ -124,3 +125,13 @@ traces.jsonl
 .env.*.local
 secrets.yaml
 nonexistent_traces.jsonl/
+
+# Frontend
+node_modules/
+.npm-cache/
+frontend/dist/
+frontend/.npm-cache/
+frontend/*.log
+frontend/.local-platform-frontend.*.log
+frontend/qa-artifacts/
+.gstack-codex/

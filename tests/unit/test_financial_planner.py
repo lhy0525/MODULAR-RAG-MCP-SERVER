@@ -48,6 +48,36 @@ def test_plans_prospectus_disclosure_question():
     assert plan.time_scope.kind == "not_applicable"
 
 
+def test_plans_uploaded_pdf_document_questions_as_pdf_rag():
+    planner = FinancialQuestionPlanner()
+
+    questions = [
+        "这份PDF的主要风险是什么？",
+        "上传的PDF里基金投资策略是什么？",
+        "这个文档里说了什么？",
+        "prospectus risk factors",
+    ]
+
+    for question in questions:
+        plan = planner.plan(question)
+        assert plan.route == "pdf_rag"
+        assert plan.task_type == "disclosure_fact"
+        assert plan.evidence_need == ["text"]
+
+
+def test_plans_company_stock_code_lookup_question():
+    planner = FinancialQuestionPlanner()
+
+    plan = planner.plan("武汉力源信息技术股份有限公司的股市代码是什么？")
+
+    assert plan.route == "text_to_sql"
+    assert plan.task_type == "stock_code_lookup"
+    assert plan.entities["company_names"] == ["武汉力源信息技术股份有限公司"]
+    assert plan.entities["stock_names"] == ["武汉力源信息技术股份有限公司"]
+    assert plan.entities["stock_names_require_lookup"] is True
+    assert plan.time_scope.kind == "not_applicable"
+
+
 def test_plans_sql_first_hybrid_question_with_report_period():
     planner = FinancialQuestionPlanner()
 

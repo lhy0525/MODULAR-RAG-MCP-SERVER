@@ -17,6 +17,9 @@ Usage:
     # Use custom configuration file
     python scripts/ingest.py --path documents/ --collection contracts --config custom_settings.yaml
 
+    # Bulk index local prospectus PDFs for the local financial chat demo
+    python scripts/ingest.py --path D:/pdfs/prospectus --financial-prospectus
+
 Exit codes:
     0 - Success (all files processed)
     1 - Partial failure (some files failed)
@@ -34,15 +37,11 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _SCRIPT_DIR.parent
 sys.path.insert(0, str(_REPO_ROOT))
 
-# Set UTF-8 encoding for Windows console
-if sys.platform == "win32":
-    import io
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
-    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8', errors='replace')
-
 # Ensure project root is in path for imports
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
+
+import yaml
 
 from src.core.settings import load_settings, Settings
 from src.core.trace import TraceContext, TraceCollector
@@ -50,6 +49,15 @@ from src.ingestion.pipeline import IngestionPipeline, PipelineResult
 from src.observability.logger import get_logger
 
 logger = get_logger(__name__)
+
+
+def configure_console_encoding() -> None:
+    if sys.platform != "win32" or "pytest" in sys.modules:
+        return
+    import io
+
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
 
 def parse_args() -> argparse.Namespace:
@@ -73,8 +81,14 @@ def parse_args() -> argparse.Namespace:
     
     parser.add_argument(
         "--collection", "-c",
-        default="default",
-        help="Collection name for organizing documents (default: 'default')"
+        default=None,
+        help="Collection name for organizing documents (default: 'default', or financial_platform.prospectus_collection with --financial-prospectus)"
+    )
+
+    parser.add_argument(
+        "--financial-prospectus",
+        action="store_true",
+        help="Bulk ingest local prospectus PDFs into financial_platform.prospectus_collection (default: prospectus_uploads)."
     )
     
     parser.add_argument(
@@ -149,6 +163,7 @@ def print_summary(results: List[PipelineResult], verbose: bool = False) -> None:
     """
     total = len(results)
     successful = sum(1 for r in results if r.success)
+    skipped = sum(1 for r in results if r.success and r.stages.get("integrity", {}).get("skipped", False))
     failed = total - successful
     
     total_chunks = sum(r.chunk_count for r in results if r.success)
@@ -159,6 +174,7 @@ def print_summary(results: List[PipelineResult], verbose: bool = False) -> None:
     print("=" * 60)
     print(f"Total files processed: {total}")
     print(f"  [OK] Successful: {successful}")
+    print(f"  [SKIP] Skipped duplicates: {skipped}")
     print(f"  [FAIL] Failed: {failed}")
     print(f"\nTotal chunks generated: {total_chunks}")
     print(f"Total images processed: {total_images}")
@@ -180,12 +196,29 @@ def print_summary(results: List[PipelineResult], verbose: bool = False) -> None:
     print("=" * 60)
 
 
+def resolve_collection(args: argparse.Namespace, config_path: Path) -> str:
+    if args.collection:
+        return args.collection
+    if not args.financial_prospectus:
+        return "default"
+
+    try:
+        data = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+    except Exception:
+        data = {}
+    platform = data.get("financial_platform", {})
+    if not isinstance(platform, dict):
+        platform = {}
+    return str(platform.get("prospectus_collection") or "prospectus_uploads")
+
+
 def main() -> int:
     """Main entry point for the ingestion script.
     
     Returns:
         Exit code (0=success, 1=partial failure, 2=complete failure)
     """
+    configure_console_encoding()
     args = parse_args()
     
     # Setup logging level
@@ -204,6 +237,7 @@ def main() -> int:
             return 2
         
         settings = load_settings(str(config_path))
+        collection = resolve_collection(args, config_path)
         print(f"[OK] Configuration loaded from: {config_path}")
     except Exception as e:
         print(f"[FAIL] Failed to load configuration: {e}")
@@ -234,14 +268,17 @@ def main() -> int:
     
     # Initialize pipeline
     print(f"\n[INFO] Initializing pipeline...")
-    print(f"   Collection: {args.collection}")
+    print(f"   Collection: {collection}")
+    if args.financial_prospectus:
+        print("   Local origin: bulk_local_directory")
     print(f"   Force: {args.force}")
     
     try:
         pipeline = IngestionPipeline(
             settings=settings,
-            collection=args.collection,
-            force=args.force
+            collection=collection,
+            force=args.force,
+            extra_metadata={"local_origin": "bulk_local_directory"} if args.financial_prospectus else None,
         )
     except Exception as e:
         print(f"[FAIL] Failed to initialize pipeline: {e}")

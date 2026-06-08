@@ -82,6 +82,7 @@ class BatchProcessor:
         dense_encoder: DenseEncoder,
         sparse_encoder: SparseEncoder,
         batch_size: int = 100,
+        continue_on_batch_error: bool = True,
     ):
         """Initialize BatchProcessor.
         
@@ -99,6 +100,7 @@ class BatchProcessor:
         self.dense_encoder = dense_encoder
         self.sparse_encoder = sparse_encoder
         self.batch_size = batch_size
+        self.continue_on_batch_error = continue_on_batch_error
     
     def process(
         self,
@@ -169,6 +171,8 @@ class BatchProcessor:
                         f"batch_{batch_idx}_error",
                         {"error": str(e), "batch_size": len(batch)}
                     )
+                if not self.continue_on_batch_error:
+                    raise RuntimeError(f"Batch {batch_idx} failed: {e}") from e
             
             batch_duration = time.time() - batch_start
             

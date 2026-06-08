@@ -368,6 +368,38 @@ def test_process_continues_on_batch_failure():
     assert result.failed_chunks == 2  # batch 2
 
 
+def test_process_can_fail_fast_on_batch_failure():
+    """Test fail-fast mode stops before returning partially aligned vectors."""
+    dense = FakeDenseEncoder()
+    sparse = FakeSparseEncoder()
+
+    original_encode = dense.encode
+    call_count = [0]
+
+    def failing_encode(chunks, trace=None):
+        call_count[0] += 1
+        if call_count[0] == 2:
+            raise RuntimeError("Simulated batch failure")
+        return original_encode(chunks, trace)
+
+    dense.encode = failing_encode
+
+    processor = BatchProcessor(
+        dense_encoder=dense,
+        sparse_encoder=sparse,
+        batch_size=2,
+        continue_on_batch_error=False,
+    )
+
+    chunks = [Chunk(id=f"{i}", text=f"text {i}", metadata={"source_path": "test.pdf"}) for i in range(6)]
+    trace = TraceContext()
+
+    with pytest.raises(RuntimeError, match="Batch 1 failed.*Simulated batch failure"):
+        processor.process(chunks, trace=trace)
+
+    assert trace.get_stage_data("batch_1_error")["batch_size"] == 2
+
+
 def test_process_records_batch_errors_to_trace():
     """Test batch errors are recorded to TraceContext."""
     dense = FakeDenseEncoder(should_fail=True)

@@ -41,6 +41,25 @@ def test_resolves_stock_name_against_sqlite(tmp_path):
     assert result.name == "贵州茅台"
 
 
+def test_resolves_stock_short_name_from_company_full_name(tmp_path):
+    db_path = tmp_path / "entities.db"
+    _seed_entity_db(db_path)
+    con = sqlite3.connect(db_path)
+    con.execute(
+        'INSERT INTO "基金股票持仓明细" VALUES (?, ?)',
+        ("300184", "力源信息"),
+    )
+    con.commit()
+    con.close()
+
+    result = EntityResolver(db_path).resolve_stock("武汉力源信息技术股份有限公司")
+
+    assert result.status == "matched"
+    assert result.code == "300184"
+    assert result.name == "力源信息"
+    assert result.metadata["resolution_strategy"] == "sqlite_alias"
+
+
 def test_reports_fund_alias_ambiguity(tmp_path):
     db_path = tmp_path / "entities.db"
     _seed_entity_db(db_path)

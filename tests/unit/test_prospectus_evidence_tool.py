@@ -66,3 +66,30 @@ def test_element_docstore_stub_returns_none_and_subclasses_can_fetch_payload():
 
     assert payload.raw_format == "markdown"
     assert payload.metadata["page"] == 1
+
+
+def test_evidence_tool_preserves_uploaded_index_metadata():
+    search = FakeSearch(
+        [
+            Result(
+                "chunk-uploaded",
+                "The uploaded prospectus describes liquidity risk.",
+                0.89,
+                {
+                    "source_path": "uploads/prospectus.pdf",
+                    "collection": "prospectus_uploads",
+                    "local_origin": "ui_upload",
+                    "document_id": "doc_uploaded",
+                },
+            )
+        ]
+    )
+
+    package = ProspectusEvidenceTool(search).query("liquidity risk", top_k=1)
+
+    evidence = package.evidences[0]
+    assert evidence.source == "uploads/prospectus.pdf"
+    assert evidence.metadata["chunk_id"] == "chunk-uploaded"
+    assert evidence.metadata["collection"] == "prospectus_uploads"
+    assert evidence.metadata["local_origin"] == "ui_upload"
+    assert evidence.metadata["document_id"] == "doc_uploaded"

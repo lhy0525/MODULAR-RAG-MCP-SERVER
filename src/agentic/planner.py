@@ -44,7 +44,7 @@ class FinancialQuestionPlanner:
         raw_formula_text = self._extract_raw_formula_text(question, formula)
         constraints = self._extract_answer_constraints(question, formula)
         route = self._classify_route(question)
-        task_type = self._detect_task_type(question, route, formula, constraints)
+        task_type = self._detect_task_type(question, route, formula, constraints, entities)
         time_scope = self._extract_time_scope(question, task_type)
         evidence_need = self._evidence_need(route)
         sub_questions = self._build_sub_questions(question, route, task_type)
@@ -68,6 +68,8 @@ class FinancialQuestionPlanner:
     def _classify_route(self, question: str) -> str:
         asks_prospectus = self._mentions_prospectus_disclosure(question)
         asks_database = self._mentions_database_fact(question)
+        if asks_prospectus and self._mentions_uploaded_document_reference(question):
+            return "pdf_rag"
         if asks_prospectus and asks_database:
             return "hybrid"
         if self._is_holding_return_hybrid(question):
@@ -118,6 +120,9 @@ class FinancialQuestionPlanner:
                 entities["fund_names_require_lookup"] = True
         if company_names:
             entities["company_names"] = company_names
+            if self._mentions_stock_code_lookup(question) and not stock_codes:
+                entities["stock_names"] = company_names
+                entities["stock_names_require_lookup"] = True
         if stock_names:
             entities["stock_names"] = stock_names
             if not stock_codes:
@@ -196,7 +201,7 @@ class FinancialQuestionPlanner:
                 date_column="交易日期" if task_type != "report_period_query" else "持仓日期",
             )
 
-        if task_type == "disclosure_fact":
+        if task_type in {"disclosure_fact", "stock_code_lookup"}:
             return TimeScope(kind="not_applicable", value=None)
         return TimeScope(kind="not_specified", value=None)
 
@@ -206,11 +211,16 @@ class FinancialQuestionPlanner:
         route: str,
         formula: str | None,
         constraints: AnswerConstraints,
+        entities: dict[str, object],
     ) -> str:
         if route == "hybrid":
             return "hybrid"
         if route == "pdf_rag":
             return "disclosure_fact"
+        if self._mentions_stock_code_lookup(question) and (
+            entities.get("company_names") or entities.get("stock_names")
+        ):
+            return "stock_code_lookup"
         if constraints.top_n or self._has_ranking_word(question):
             if formula:
                 return "quote_formula"
@@ -541,6 +551,20 @@ class FinancialQuestionPlanner:
     def _mentions_latest(self, question: str) -> bool:
         return self._has_any(question, ["最新", "最近", "最晚", "鏈€鏂", "渶鏂", "鏈€杩", "鏈€鏅", "latest"])
 
+    def _mentions_stock_code_lookup(self, question: str) -> bool:
+        lower_question = question.lower()
+        return any(
+            marker in lower_question
+            for marker in [
+                "股市代码",
+                "股票代码",
+                "证券代码",
+                "股票代号",
+                "stock code",
+                "ticker",
+            ]
+        )
+
     def _mentions_regular_report(self, question: str) -> bool:
         return self._has_any(question, ["定期报告", "年报", "季报", "半年报", "瀹氭湡鎶ュ憡", "骞存姤", "瀛ｆ姤", "鍗婂勾鎶?"])
 
@@ -551,6 +575,39 @@ class FinancialQuestionPlanner:
         )
 
     def _mentions_prospectus_disclosure(self, question: str) -> bool:
+        lower_question = question.lower()
+        document_markers = [
+            "pdf",
+            "prospectus",
+            "document",
+            "uploaded",
+            "upload",
+            "文档",
+            "文件",
+            "上传",
+            "招募说明书",
+            "招募书",
+            "说明书",
+        ]
+        disclosure_markers = [
+            "风险",
+            "风险因素",
+            "投资策略",
+            "投资目标",
+            "基金经理",
+            "费用",
+            "主要内容",
+            "主要风险",
+            "说了什么",
+            "disclosure",
+            "risk",
+            "risk factors",
+            "strategy",
+        ]
+        if any(marker in lower_question for marker in document_markers):
+            return True
+        if any(marker in lower_question for marker in disclosure_markers):
+            return True
         if "\u5bcc\u9480\u30e4\u7b1f\u9354\u2103" in question:
             return True
         return any(
@@ -579,6 +636,24 @@ class FinancialQuestionPlanner:
                 "鎶湶",
                 "风险因素",
                 "椋庨櫓鍥犵礌",
+            ]
+        )
+
+    def _mentions_uploaded_document_reference(self, question: str) -> bool:
+        lower_question = question.lower()
+        return any(
+            marker in lower_question
+            for marker in [
+                "pdf",
+                "uploaded",
+                "upload",
+                "this document",
+                "the document",
+                "这份",
+                "这个文档",
+                "这份文档",
+                "上传",
+                "上传的",
             ]
         )
 

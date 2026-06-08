@@ -94,6 +94,14 @@ class PipelineResult:
         }
 
 
+class _NoOpTransform:
+    use_llm = False
+    llm = None
+
+    def transform(self, chunks: List[Chunk], trace: Optional[TraceContext] = None) -> List[Chunk]:
+        return chunks
+
+
 class IngestionPipeline:
     """Main pipeline orchestrator for document ingestion.
     
@@ -121,7 +129,11 @@ class IngestionPipeline:
         self,
         settings: Settings,
         collection: str = "default",
-        force: bool = False
+        force: bool = False,
+        extra_metadata: Optional[Dict[str, Any]] = None,
+        embedding_batch_size: int | None = None,
+        run_transforms: bool = True,
+        extract_images: bool = True,
     ):
         """Initialize pipeline with all components.
         
@@ -133,6 +145,7 @@ class IngestionPipeline:
         self.settings = settings
         self.collection = collection
         self.force = force
+        self.extra_metadata = extra_metadata or {}
         
         # Initialize all components
         logger.info("Initializing Ingestion Pipeline components...")
@@ -143,7 +156,7 @@ class IngestionPipeline:
         
         # Stage 2: Loader
         self.loader = PdfLoader(
-            extract_images=True,
+            extract_images=extract_images,
             image_storage_dir=str(resolve_path(f"data/images/{collection}"))
         )
         logger.info("  ✓ PdfLoader initialized")
@@ -153,19 +166,20 @@ class IngestionPipeline:
         logger.info("  ✓ DocumentChunker initialized")
         
         # Stage 4: Transforms
-        self.chunk_refiner = ChunkRefiner(settings)
+        self.chunk_refiner = ChunkRefiner(settings) if run_transforms else _NoOpTransform()
         logger.info(f"  ✓ ChunkRefiner initialized (use_llm={self.chunk_refiner.use_llm})")
         
-        self.metadata_enricher = MetadataEnricher(settings)
+        self.metadata_enricher = MetadataEnricher(settings) if run_transforms else _NoOpTransform()
         logger.info(f"  ✓ MetadataEnricher initialized (use_llm={self.metadata_enricher.use_llm})")
         
-        self.image_captioner = ImageCaptioner(settings)
+        self.image_captioner = ImageCaptioner(settings) if run_transforms else _NoOpTransform()
         has_vision = self.image_captioner.llm is not None
         logger.info(f"  ✓ ImageCaptioner initialized (vision_enabled={has_vision})")
         
         # Stage 5: Encoders
         embedding = EmbeddingFactory.create(settings)
-        batch_size = settings.ingestion.batch_size if settings.ingestion else 100
+        configured_batch_size = settings.ingestion.batch_size if settings.ingestion else 100
+        batch_size = embedding_batch_size or configured_batch_size
         self.dense_encoder = DenseEncoder(embedding, batch_size=batch_size)
         logger.info(f"  ✓ DenseEncoder initialized (provider={settings.embedding.provider})")
         
@@ -175,7 +189,8 @@ class IngestionPipeline:
         self.batch_processor = BatchProcessor(
             dense_encoder=self.dense_encoder,
             sparse_encoder=self.sparse_encoder,
-            batch_size=batch_size
+            batch_size=batch_size,
+            continue_on_batch_error=False,
         )
         logger.info(f"  ✓ BatchProcessor initialized (batch_size={batch_size})")
         
@@ -236,7 +251,7 @@ class IngestionPipeline:
             file_hash = self.integrity_checker.compute_sha256(str(file_path))
             logger.info(f"  File hash: {file_hash[:16]}...")
             
-            if not self.force and self.integrity_checker.should_skip(file_hash):
+            if not self.force and self.integrity_checker.should_skip(file_hash, collection=self.collection):
                 logger.info(f"  ⏭️  File already processed, skipping (use force=True to reprocess)")
                 return PipelineResult(
                     success=True,
@@ -256,6 +271,12 @@ class IngestionPipeline:
             
             _t0 = time.monotonic()
             document = self.loader.load(str(file_path))
+            document.metadata.update(
+                {
+                    "collection": self.collection,
+                    **self.extra_metadata,
+                }
+            )
             _elapsed = (time.monotonic() - _t0) * 1000.0
             
             text_preview = document.text[:200].replace('\n', ' ') + "..." if len(document.text) > 200 else document.text
@@ -541,7 +562,7 @@ class IngestionPipeline:
             
         except Exception as e:
             logger.error(f"❌ Pipeline failed: {e}", exc_info=True)
-            self.integrity_checker.mark_failed(file_hash, str(file_path), str(e))
+            self.integrity_checker.mark_failed(file_hash, str(file_path), str(e), collection=self.collection)
             
             return PipelineResult(
                 success=False,

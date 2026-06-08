@@ -90,6 +90,11 @@ class TextToSQLEvidenceTool:
             "repair_attempts": repair_attempts,
             "repair_errors": repair_errors,
         }
+        result_value_column = query_metadata.get("result_value_column")
+        if result_value_column and result.rows:
+            first_row = result.rows[0]
+            if isinstance(first_row, dict) and result_value_column in first_row:
+                metadata["result_value"] = first_row[result_value_column]
         for key in (
             "join_scope",
             "selection_rules",
@@ -183,6 +188,8 @@ class TextToSQLEvidenceTool:
             return str(entities["sql"]), {"tables": [], "time_scope": time_scope, "entity_resolution": []}
         if task_type in {"latest_industry_classification", "latest_record_lookup"}:
             return self._compile_latest_industry(entities, time_scope)
+        if task_type == "stock_code_lookup":
+            return self._compile_stock_code_lookup(entities, time_scope)
         if task_type == "point_lookup":
             return self._compile_stock_point_lookup(entities, time_scope)
         if task_type in {"daily_percent_change", "quote_formula"}:
@@ -230,6 +237,23 @@ class TextToSQLEvidenceTool:
             "tables": ["A股公司行业划分表"],
             "time_scope": self._scope_to_dict(time_scope),
             "entity_resolution": [resolution.to_dict()],
+        }
+
+    def _compile_stock_code_lookup(self, entities: dict[str, Any], time_scope: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        stock_code, resolution = self._resolve_stock_entity(entities)
+        code = resolution.code or stock_code
+        sql = f"""
+            SELECT DISTINCT "股票代码", "股票名称"
+            FROM "基金股票持仓明细"
+            WHERE "股票代码" = '{self._escape(code)}'
+            ORDER BY "股票名称" ASC
+            LIMIT 1
+        """
+        return self._squash(sql), {
+            "tables": ["基金股票持仓明细"],
+            "time_scope": self._scope_to_dict(time_scope),
+            "entity_resolution": [resolution.to_dict()],
+            "result_value_column": "股票代码",
         }
 
     def _compile_stock_point_lookup(self, entities: dict[str, Any], time_scope: dict[str, Any]) -> tuple[str, dict[str, Any]]:

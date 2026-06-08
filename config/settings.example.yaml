@@ -65,6 +65,19 @@ observability:
   trace_file: "./logs/traces.jsonl"
   structured_logging: true
 
+financial_platform:
+  # FINANCIAL_DEMO_DB_PATH overrides this value when set.
+  sql_db_path: "./data/financial_demo.sqlite"
+  host: "127.0.0.1"
+  port: 8010
+  cors_origins:
+    - "http://localhost:5173"
+    - "http://127.0.0.1:5173"
+  prospectus_enabled: false
+  prospectus_indexing_enabled: true
+  prospectus_collection: "prospectus_uploads"
+  upload_dir: "./data/local_platform_uploads"
+
 ingestion:
   chunk_size: 1000
   chunk_overlap: 200

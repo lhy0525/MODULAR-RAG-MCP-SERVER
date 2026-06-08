@@ -117,7 +117,32 @@ class EntityResolver:
                     code = str(row[0])
                     name = next((str(value) for value in row[1:] if value), None)
                     candidates.setdefault(code, {"code": code, "name": name, "table": table})
+                for candidate in self._contained_name_candidates(con, table, code_column, name_columns, query):
+                    candidates.setdefault(candidate["code"], candidate)
         return list(candidates.values())
+
+    def _contained_name_candidates(
+        self,
+        con: sqlite3.Connection,
+        table: str,
+        code_column: str,
+        name_columns: list[str],
+        query: str,
+    ) -> list[dict[str, Any]]:
+        if not name_columns or len(query) < 4:
+            return []
+        selected = ", ".join(self._quote(column) for column in [code_column, *name_columns])
+        sql = f'SELECT DISTINCT {selected} FROM "{table}" LIMIT 5000'
+        matches: dict[str, dict[str, Any]] = {}
+        for row in con.execute(sql):
+            code = str(row[0])
+            for value in row[1:]:
+                if not value:
+                    continue
+                name = str(value)
+                if len(name) >= 4 and name in query:
+                    matches.setdefault(code, {"code": code, "name": name, "table": table})
+        return list(matches.values())
 
     def _table_exists(self, con: sqlite3.Connection, table: str) -> bool:
         row = con.execute(

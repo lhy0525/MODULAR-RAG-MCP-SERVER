@@ -154,6 +154,29 @@ class TestSQLiteIntegrityChecker:
             assert result[0] == collection
         finally:
             conn.close()
+
+    def test_should_skip_is_collection_aware(self, checker, temp_file):
+        """Test same file hash is skipped only in collections where it succeeded."""
+        file_hash = checker.compute_sha256(temp_file)
+
+        checker.mark_success(file_hash, temp_file, collection="default")
+
+        assert checker.should_skip(file_hash, collection="default") is True
+        assert checker.should_skip(file_hash, collection="prospectus_uploads") is False
+
+        checker.mark_success(file_hash, temp_file, collection="prospectus_uploads")
+
+        assert checker.should_skip(file_hash, collection="prospectus_uploads") is True
+
+        conn = sqlite3.connect(checker.db_path)
+        try:
+            cursor = conn.execute(
+                "SELECT collection FROM ingestion_history WHERE file_hash = ? ORDER BY collection",
+                (file_hash,),
+            )
+            assert [row[0] for row in cursor.fetchall()] == ["default", "prospectus_uploads"]
+        finally:
+            conn.close()
     
     def test_mark_success_idempotent(self, checker, temp_file):
         """Test that marking success multiple times is safe."""
@@ -312,6 +335,39 @@ class TestSQLiteIntegrityChecker:
         
         # Should still skip
         assert checker2.should_skip(file_hash) is True
+
+    def test_migrates_legacy_hash_only_schema_without_collection_column(self, temp_db):
+        """Test migration from pre-collection ingestion history schema."""
+        now = "2026-01-01T00:00:00+00:00"
+        file_hash = "a" * 64
+        conn = sqlite3.connect(temp_db)
+        try:
+            conn.execute("""
+                CREATE TABLE ingestion_history (
+                    file_hash TEXT PRIMARY KEY,
+                    file_path TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    error_msg TEXT,
+                    processed_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+            conn.execute(
+                """
+                INSERT INTO ingestion_history
+                (file_hash, file_path, status, error_msg, processed_at, updated_at)
+                VALUES (?, ?, 'success', NULL, ?, ?)
+                """,
+                (file_hash, "legacy.pdf", now, now),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        checker = SQLiteIntegrityChecker(db_path=temp_db)
+
+        assert checker.should_skip(file_hash, collection="default") is True
+        assert checker.should_skip(file_hash, collection="prospectus_uploads") is False
     
     def test_abstract_base_class_cannot_instantiate(self):
         """Test that FileIntegrityChecker abstract class cannot be instantiated."""

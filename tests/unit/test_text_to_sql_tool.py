@@ -202,6 +202,44 @@ def test_real_question_plan_point_lookup_stock_close_price_compiles(tmp_path):
     assert package.evidences[0].metadata["rows"][0]["收盘价(元)"] == 10.5
 
 
+def test_stock_code_lookup_resolves_company_full_name_from_holding_alias(tmp_path):
+    db_path = tmp_path / "finance.db"
+    _seed_financial_db(db_path)
+    con = sqlite3.connect(db_path)
+    con.execute(
+        'INSERT INTO "基金股票持仓明细" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        (
+            "007484",
+            "淇℃境鏍稿績绉戞妧娣峰悎A",
+            "20211231",
+            "300184",
+            "力源信息",
+            10,
+            200,
+            0.1,
+            1,
+            "深圳证券交易所",
+            "中华人民共和国",
+            "年报",
+        ),
+    )
+    con.commit()
+    con.close()
+    plan = _question_plan(
+        task_type="stock_code_lookup",
+        entities={"stock_names": ["武汉力源信息技术股份有限公司"], "stock_names_require_lookup": True},
+        time_scope=TimeScope(kind="not_applicable", value=None),
+    )
+
+    package = TextToSQLEvidenceTool(db_path).query(plan, "武汉力源信息技术股份有限公司的股市代码是什么？")
+
+    assert package.metadata["status"] == "success"
+    assert package.evidences[0].metadata["result_value"] == "300184"
+    row = package.evidences[0].metadata["rows"][0]
+    assert row["股票代码"] == "300184"
+    assert row["股票名称"] == "力源信息"
+
+
 def test_name_resolution_failure_returns_explicit_failed_package(tmp_path):
     db_path = tmp_path / "finance.db"
     _seed_financial_db(db_path)
